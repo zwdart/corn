@@ -1,0 +1,11 @@
+[package]
+name = "corn"
+version = "0.1.0"
+edition = "2024"
+description = "corn is socket server free to chat."
+license = "MIT OR Apache-2.0"
+documentation = "https://docs.rs/corn"
+homepage = "https://www.dart.xin"
+repository = "https://github.com/zwdart/corn"
+
+[dependencies]
