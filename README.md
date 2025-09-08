@@ -6,6 +6,10 @@
   
   - Only text for now
 
+- **Web File Server** 
+  
+  - Show files and dirs
+
 - **‌Dynamic Port‌**. 
   
   - The port is dynamic
@@ -16,22 +20,37 @@ Package available at crates.io: https://crates.io/crates/corn
 
 Documentation available at https://docs.rs/corn/
 
-Usual way is to `cargo build --release` in console. Docs available via `cargo doc --no-deps --open`. 
+Usual way is to `cargo build --release` in console. 
+
+Docs available via `cargo doc --no-deps --open`. 
 
 # Examples
 
-### Create db and put something
+### Start Chat Server
 
 ```rust
-use corn::start_server;
+use corn::start_chat_server;
 
 fn main() {
     println!("Hello, world!");
-    start_server()
+    start_chat_server()
 }
 ```
 
-**Note:** It‘s simple chat server, just start.
+**Note:** It‘s a simple socket server, use socket client to chat, just start.
+
+### Start Web Server
+
+```rust  start_web_server
+use corn::start_web_server;
+
+fn main() {
+    println!("Hello, world!");
+    start_web_server()
+}
+```
+
+**Note:** Open the Url in the Web Browser.
 
 ### Use rustc
 
