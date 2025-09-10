@@ -1,6 +1,6 @@
 
 [server]
-# 0表示动态端口
+# 0 means ‌Dynamic Port
 port = 0  
-# 文件根目录
+# file root directory
 root_dir = "./"  

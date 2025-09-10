@@ -11,6 +11,17 @@ type ClientMap = Arc<Mutex<HashMap<String, TcpStream>>>;
 type LogFile = Arc<Mutex<io::BufWriter<std::fs::File>>>;
 
 // ‌Logging Function‌
+pub fn log_str(log_file_path: &str, msg: &str) {
+    let _ = fs::create_dir_all(log_file_path);
+    let file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&(log_file_path.to_owned() + "rust_web_server.log")).unwrap();
+    let log_file = Arc::new(Mutex::new(io::BufWriter::new(file)));
+    log_message(&log_file, msg);
+}
+
+// ‌Logging Function‌
 fn log_message(log_file: &LogFile, msg: &str) {
     let mut file = log_file.lock().unwrap();
     let timestamp = SystemTime::now()

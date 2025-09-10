@@ -14,7 +14,7 @@ struct Config {
 impl Config {
     fn load() -> Self {
         let config_str = fs::read_to_string("./assets/config.toml").unwrap_or_else(|_| String::from(
-            "[server]\nport = 0\nroot_dir = \"./runtime/files\""
+            "[server]\nport = 0\nroot_dir = \"./\""
         ));
         
         let port = config_str
@@ -30,11 +30,16 @@ impl Config {
             .and_then(|l| l.split('=').nth(1))
             .map(|s| s.trim().trim_matches('"').trim())
             .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("./runtime/files"));
+            .unwrap_or_else(|| PathBuf::from("./"));
 
         Self { port, root_dir }
     }
 }
+
+use crate::corn_chat_text::log_str;
+
+const WEB_LOG_DIR: &str = "./runtime/web/";
+
 
 /// Start the file web server.
 ///
@@ -56,7 +61,9 @@ pub fn start_web_server() {
     let local_ip = get_local_ip();
     let listener = TcpListener::bind((local_ip.clone(), config.port)).unwrap();
     let port = listener.local_addr().unwrap().port();
-    println!("[Web Server] http://{}:{}\n[File dir]: {:?}", local_ip, port, config.root_dir);
+
+    let log_msg = format!("[Web Server] http://{}:{}\n[Web Dir]: {:?}\n", local_ip, port, config.root_dir);
+    log_str(WEB_LOG_DIR, &log_msg);
 
     for stream in listener.incoming() {
         match stream {
@@ -199,15 +206,20 @@ fn serve_file(stream: &mut TcpStream, root_dir: &Path, file_path: &str) {
     // inline: preview    attachment: download only
     let response = format!(
         "HTTP/1.1 200 OK\r\n\
-         Content-Disposition: inline; filename=\"{}\"\r\n\
+         Content-Disposition: attachment; filename=\"{}\"\r\n\
          Content-Type: text/html; charset=utf-8\r\n\
          Content-Length: {}\r\n\r\n",
         filename,
         content.len()
     );
 
+    // get the client ip, port
+    let peer_addr = stream.peer_addr().unwrap();
+    // println!("[Client from] {}:{}", peer_addr.ip(), peer_addr.port());
+
     if stream.write_all(response.as_bytes()).is_ok() && stream.write_all(&content).is_ok() {
-        println!("file sent: {}", filename);
+        let log_msg = format!("[File sent][{:?}] {}\n", peer_addr, filename);
+        log_str(WEB_LOG_DIR, &log_msg);
     }
 }
 
