@@ -1,18 +1,31 @@
 use std::thread;
 use corn::start_chat_server;
 use corn::start_web_server;
+use corn::start_chat_web;
 
 fn main() {
     println!("Hello, world!");
-    thread::spawn(||{
+
+    // Spawn threads and collect their handles
+    let chat_server_handle = thread::spawn(|| {
         start_chat_server();
     });
 
-    // start a new thread
-    let handle = thread::spawn(||{
+    let chat_web_handle = thread::spawn(|| {
+        start_chat_web();
+    });
+
+    let web_html_handle = thread::spawn(|| {
+        corn::start_web_html();
+    });
+
+    let web_server_handle = thread::spawn(|| {
         start_web_server();
     });
-    // Waiting for the child thread to complete 
-    // (If not set, the main thread may finish execution before the child thread even starts, causing the child thread's logic to never execute)
-    handle.join().unwrap();
+
+    // Wait for all threads to complete
+    chat_server_handle.join().unwrap();
+    chat_web_handle.join().unwrap();
+    web_html_handle.join().unwrap();
+    web_server_handle.join().unwrap();
 }

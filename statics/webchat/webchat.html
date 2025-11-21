@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Web Chatroom</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+        #chat {
+            flex: 1;
+            overflow-y: auto;
+            border: 1px solid #ccc;
+            padding: 10px;
+        }
+        #input-container {
+            display: flex;
+            flex-direction: column; /* Stack children vertically */
+            border-top: 1px solid #ccc;
+            padding: 10px;
+            gap: 10px; /* Add spacing between rows */
+        }
+
+        #message {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            outline: none;
+        }
+
+        #username-send-container {
+            display: flex;
+            gap: 10px; /* Add spacing between username and send button */
+        }
+
+        #username {
+            flex: 1; /* Username input takes available space */
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            outline: none;
+            background-color: #f9f9f9; /* Indicate it's read-only */
+        }
+
+        #send {
+            padding: 10px 20px;
+            border: none;
+            background-color: #007bff;
+            color: white;
+            cursor: pointer;
+            border-radius: 5px;
+        }
+
+        #send:hover {
+            background-color: #0056b3;
+        }
+        .message {
+            margin-bottom: 10px;
+        }
+        .timestamp {
+            font-size: 0.8em;
+            color: gray;
+        }
+    </style>
+</head>
+<body>
+    <div id="chat"></div>
+    <div id="input-container">
+        <input type="text" id="message" placeholder="Type a message">
+        <div id="username-send-container">
+            <input type="text" id="username" placeholder="Enter your username" readonly>
+            <button id="send">Send</button>
+        </div>
+    </div>
+
+    <script>
+        const chatDiv = document.getElementById('chat');
+        const usernameInput = document.getElementById('username');
+        const messageInput = document.getElementById('message');
+        const sendButton = document.getElementById('send');
+
+        // Connect to WebSocket server
+        // const ws = new WebSocket('ws://127.0.0.1:7878/ws');
+
+        // Dynamically construct WebSocket URL with fallback
+        let protocol, host;
+        let port = 1626;
+        if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+            protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            // host = window.location.host;
+            host = `${window.location.hostname}:${port}`
+        } else {
+            // Fallback to localhost if the page is not served over HTTP/HTTPS
+            protocol = 'ws:';
+            host = `127.0.0.1:${port}`; // Default WebSocket server address
+        }
+        const wsUrl = `${protocol}//${host}/ws`;
+        console.log('Connecting to WebSocket server at:', wsUrl);
+        const ws = new WebSocket(wsUrl);
+
+
+        ws.onopen = () => {
+            console.log('Connected to WebSocket server');
+        };
+
+        ws.onmessage = (event) => {
+            console.log('Received message:', event.data);
+            const message = JSON.parse(event.data);
+            appendMessage(message);
+        };
+
+        ws.onerror = (error) => {
+            console.error('WebSocket error:', error);
+        };
+
+        ws.onclose = () => {
+            console.log('Disconnected from WebSocket server');
+        };
+
+        sendButton.addEventListener('click', sendMessage);
+
+        function sendMessage() {
+            const username = usernameInput.value.trim();
+            const message = messageInput.value.trim();
+
+            if (!username || !message) {
+                alert('Please enter both username and message');
+                return;
+            }
+
+            const chatMessage = {
+                username,
+                content: message,
+                timestamp: new Date().toISOString()
+            };
+
+            ws.send(JSON.stringify(chatMessage));
+            messageInput.value = '';
+        }
+
+        function appendMessage(message) {
+            const messageDiv = document.createElement('div');
+            messageDiv.classList.add('message');
+
+            const usernameSpan = document.createElement('strong');
+            usernameSpan.textContent = `${message.username}: `;
+
+            const contentSpan = document.createElement('span');
+            contentSpan.textContent = message.content;
+
+            const timestampDiv = document.createElement('div');
+            timestampDiv.classList.add('timestamp');
+            timestampDiv.textContent = new Date(message.timestamp).toLocaleString();
+
+            messageDiv.appendChild(usernameSpan);
+            messageDiv.appendChild(contentSpan);
+            messageDiv.appendChild(timestampDiv);
+
+            chatDiv.appendChild(messageDiv);
+            chatDiv.scrollTop = chatDiv.scrollHeight; // Auto-scroll to bottom
+        }
+
+        // Function to generate a random username
+        function generateRandomUsername() {
+            const adjectives = ['Happy', 'Clever', 'Brave', 'Shiny', 'Lucky'];
+            const nouns = ['Panda', 'Tiger', 'Fox', 'Wolf', 'Bear'];
+            const randomAdjective = adjectives[Math.floor(Math.random() * adjectives.length)];
+            const randomNoun = nouns[Math.floor(Math.random() * nouns.length)];
+            return `${randomAdjective}${randomNoun}`;
+        }
+
+        // Set the random username on page load
+        window.onload = () => {
+            const usernameInput = document.getElementById('username');
+            usernameInput.value = generateRandomUsername();
+            // Add click event listener to allow switching usernames
+            usernameInput.addEventListener('click', () => {
+                usernameInput.value = generateRandomUsername();
+            });
+        };
+    </script>
+</body>
+</html>

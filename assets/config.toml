@@ -2,5 +2,6 @@
 [server]
 # 0 means ‌Dynamic Port
 port = 0  
+port_ws = 1626  
 # file root directory
 root_dir = "./"  
