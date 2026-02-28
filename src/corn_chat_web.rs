@@ -137,7 +137,7 @@ fn extract_substring_from_colon(input: &str) -> String {
 }
 
 fn perform_websocket_handshake(stream: &mut TcpStream) -> io::Result<()> {
-    let mut buffer = [0; 1024];
+    let mut buffer = [0; 2048];
     let size = stream.read(&mut buffer)?;
 
     let request = String::from_utf8_lossy(&buffer[..size]);

@@ -40,6 +40,63 @@ use crate::corn_chat_text::log_str;
 
 const WEB_LOG_DIR: &str = "./runtime/web/";
 
+/// 将百分号编码的字符串解码
+fn url_decode(encoded: &str) -> String {
+    let mut result = Vec::new();
+    let mut chars = encoded.chars();
+    
+    while let Some(c) = chars.next() {
+        match c {
+            '%' => {
+                // 读取接下来的两个十六进制字符
+                let hex1 = chars.next();
+                let hex2 = chars.next();
+                
+                match (hex1, hex2) {
+                    (Some(h1), Some(h2)) => {
+                        let hex_str = format!("{}{}", h1, h2);
+                        match u8::from_str_radix(&hex_str, 16) {
+                            Ok(byte) => result.push(byte),
+                            Err(_) => {
+                                // 如果不是有效的十六进制，原样保留
+                                result.extend_from_slice(&[b'%', h1 as u8, h2 as u8]);
+                            }
+                        }
+                    }
+                    _ => {
+                        // 如果没有足够的字符，原样保留 %
+                        result.push(b'%');
+                        if let Some(h1) = hex1 { result.push(h1 as u8); }
+                        if let Some(h2) = hex2 { result.push(h2 as u8); }
+                    }
+                }
+            }
+            '+' => result.push(b' '), // 在查询字符串中，+ 通常表示空格
+            c => result.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes()),
+        }
+    }
+    
+    // 尝试将字节转换为字符串
+    String::from_utf8_lossy(&result).to_string()
+}
+
+/// 安全地规范化路径，防止路径穿越
+fn normalize_path(path_str: &str) -> String {
+    use std::path::Component;
+    
+    let path = std::path::Path::new(path_str);
+    let mut normalized = std::path::PathBuf::new();
+    
+    for component in path.components() {
+        match component {
+            Component::Normal(c) => normalized.push(c),
+            Component::ParentDir => { /* 忽略上级目录 */ }
+            _ => {} // 忽略其他组件
+        }
+    }
+    
+    normalized.to_string_lossy().replace('\\', "/")
+}
 
 /// Start the file web server.
 ///
@@ -96,10 +153,21 @@ fn handle_connection(mut stream: TcpStream, root_dir: PathBuf) {
         .and_then(|line| line.split_whitespace().nth(1))
         .unwrap_or("/");
 
-    match path {
+    // 解码整个路径
+    let decoded_path = url_decode(path);
+
+    match decoded_path.as_str() {
         "/" => serve_directory_listing(&mut stream, &root_dir, ""),
-        p if p.starts_with("/browse/") => serve_directory_listing(&mut stream, &root_dir, &p[8..]),
-        p if p.starts_with("/download/") => serve_file(&mut stream, &root_dir, &p[10..]),
+        p if p.starts_with("/browse/") => {
+            let requested_path = &p[8..];
+            let normalized_path = normalize_path(&url_decode(requested_path)); // 同时进行 URL 解码和路径规范化
+            serve_directory_listing(&mut stream, &root_dir, &normalized_path);
+        },
+        p if p.starts_with("/download/") => {
+            let requested_path = &p[10..];
+            let normalized_path = normalize_path(&url_decode(requested_path)); // 同时进行 URL 解码和路径规范化
+            serve_file(&mut stream, &root_dir, &normalized_path);
+        },
         _ => not_found(&mut stream),
     }
 }
@@ -115,22 +183,31 @@ fn serve_directory_listing(stream: &mut TcpStream, root_dir: &Path, relative_pat
     let mut files = Vec::new();
 
     for entry in entries.filter_map(|e| e.ok()) {
-        let _path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
         let metadata = entry.metadata().unwrap();
         
         if metadata.is_dir() {
+            let full_relative_path = if relative_path.is_empty() {
+                name.clone()
+            } else {
+                format!("{}/{}", relative_path.trim_end_matches('/'), name)
+            };
+            
             dirs.push(format!(
-                "<li><a href='/browse/{}{}/' class='dir'>📁 {}/</a></li>",
-                relative_path,
-                name,
+                "<li><a href='/browse/{}/' class='dir'>📁 {}/</a></li>",
+                full_relative_path,
                 name
             ));
         } else {
+            let full_relative_path = if relative_path.is_empty() {
+                name.clone()
+            } else {
+                format!("{}/{}", relative_path.trim_end_matches('/'), name)
+            };
+            
             files.push(format!(
-                "<li><a href='/download/{}{}' class='file'>📄 {}</a> ({} bytes)</li>",
-                relative_path,
-                name,
+                "<li><a href='/download/{}' class='file'>📄 {}</a> ({} bytes)</li>",
+                full_relative_path,
                 name,
                 metadata.len()
             ));
@@ -192,30 +269,46 @@ fn generate_breadcrumbs(relative_path: &str) -> String {
 }
 
 fn serve_file(stream: &mut TcpStream, root_dir: &Path, file_path: &str) {
+    // 使用 join 来安全地构建路径
     let path = root_dir.join(file_path);
+    
+    // 确保路径在允许的根目录内（防止路径穿越）
+    if !path.starts_with(root_dir) {
+        return not_found(stream);
+    }
+    
     if !path.exists() {
+        eprintln!("File does not exist: {:?}", path); // 添加调试日志
         return not_found(stream);
     }
 
     let filename = path.file_name().unwrap().to_string_lossy();
     let content = match fs::read(&path) {
         Ok(data) => data,
-        Err(_) => return send_response(stream, "500 Internal Server Error", "Unable to read file"),
+        Err(e) => {
+            eprintln!("Failed to read file {:?}: {}", path, e);
+            return send_response(stream, "500 Internal Server Error", "Unable to read file");
+        }
     };
 
-    // inline: preview    attachment: download only
+    // 设置正确的 Content-Type，对于 txt 文件可以设置为文本类型
+    let content_type = if file_path.ends_with(".txt") {
+        "text/plain; charset=utf-8"
+    } else {
+        "application/octet-stream"
+    };
+
     let response = format!(
         "HTTP/1.1 200 OK\r\n\
          Content-Disposition: attachment; filename=\"{}\"\r\n\
-         Content-Type: text/html; charset=utf-8\r\n\
+         Content-Type: {}\r\n\
          Content-Length: {}\r\n\r\n",
         filename,
+        content_type,
         content.len()
     );
 
-    // get the client ip, port
     let peer_addr = stream.peer_addr().unwrap();
-    // println!("[Client from] {}:{}", peer_addr.ip(), peer_addr.port());
 
     if stream.write_all(response.as_bytes()).is_ok() && stream.write_all(&content).is_ok() {
         let log_msg = format!("[File sent][{:?}] {}\n", peer_addr, filename);
