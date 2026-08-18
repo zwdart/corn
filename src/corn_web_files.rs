@@ -106,13 +106,10 @@ fn normalize_path(path_str: &str) -> String {
 /// # Examples
 ///
 ///
-/// ```
+/// ```no_run
 /// use corn::start_web_server;
 ///
-/// fn main() {
-///     println!("Hello, world!");
-///     start_web_server()
-/// }
+/// start_web_server();
 /// ```
 pub fn start_web_server() {
     let config = Config::load();

@@ -212,7 +212,7 @@ fn base64_encode(input: [u8; 20]) -> String {
         output.push(BASE64_CHARS[index] as char);
     }
 
-    while output.len() % 4 != 0 {
+    while !output.len().is_multiple_of(4) {
         output.push('=');
     }
 
@@ -286,8 +286,8 @@ impl Sha1 {
 
     fn process_block(&mut self) {
         let mut words = [0u32; 80];
-        for i in 0..16 {
-            words[i] = u32::from_be_bytes([
+        for (i, word) in words.iter_mut().enumerate().take(16) {
+            *word = u32::from_be_bytes([
                 self.buffer[i * 4],
                 self.buffer[i * 4 + 1],
                 self.buffer[i * 4 + 2],
@@ -304,7 +304,7 @@ impl Sha1 {
         let mut d = self.h3;
         let mut e = self.h4;
 
-        for i in 0..80 {
+        for (i, &word) in words.iter().enumerate() {
             let (f, k) = if i < 20 {
                 ((b & c) | ((!b) & d), 0x5A827999)
             } else if i < 40 {
@@ -319,7 +319,7 @@ impl Sha1 {
                 .wrapping_add(f)
                 .wrapping_add(e)
                 .wrapping_add(k)
-                .wrapping_add(words[i]);
+                .wrapping_add(word);
             e = d;
             d = c;
             c = b.rotate_left(30);

@@ -133,13 +133,10 @@ use std::path::Path;
 /// # Examples
 ///
 ///
-/// ```
+/// ```no_run
 /// use corn::start_chat_server;
 ///
-/// fn main() {
-///     println!("Hello, world!");
-///     start_chat_server()
-/// }
+/// start_chat_server();
 /// ```
 pub fn start_chat_server() {
     let path_text = "./runtime/chat/";

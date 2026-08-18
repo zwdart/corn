@@ -39,9 +39,9 @@ pub fn start_web_html() {
 
 fn handle_connection(mut stream: TcpStream, base_dir: &str) {
     let mut buffer = [0; 1024];
-    stream.read(&mut buffer).unwrap();
+    let n = stream.read(&mut buffer).unwrap();
 
-    let request = String::from_utf8_lossy(&buffer[..]);
+    let request = String::from_utf8_lossy(&buffer[..n]);
     let (status_line, content_type, contents) = match parse_request(&request, base_dir) {
         Some((file_path, mime_type)) => match fs::read(file_path) {
             Ok(contents) => ("HTTP/1.1 200 OK", mime_type, contents),

@@ -37,24 +37,22 @@ fn load_config(config_path: &str) -> ParsedConfig {
 
     for line in config_str.lines() {
         let trimmed = line.trim();
-        if trimmed.starts_with("port =") {
-            if let Some(value) = trimmed.split('=').nth(1) {
-                if let Ok(port) = value.trim().parse::<u16>() {
-                    parsed_config.port = Some(port);
-                }
-            }
+        if trimmed.starts_with("port =")
+            && let Some(value) = trimmed.split('=').nth(1)
+            && let Ok(port) = value.trim().parse::<u16>()
+        {
+            parsed_config.port = Some(port);
         }
-        if trimmed.starts_with("port_ws =") {
-            if let Some(value) = trimmed.split('=').nth(1) {
-                if let Ok(port_ws) = value.trim().parse::<u16>() {
-                    parsed_config.port_ws = Some(port_ws);
-                }
-            }
-        } else if trimmed.starts_with("root_dir =") {
-            if let Some(value) = trimmed.split('=').nth(1) {
-                let dir = value.trim().trim_matches('"').trim();
-                parsed_config.root_dir = Some(PathBuf::from(dir));
-            }
+        if trimmed.starts_with("port_ws =")
+            && let Some(value) = trimmed.split('=').nth(1)
+            && let Ok(port_ws) = value.trim().parse::<u16>()
+        {
+            parsed_config.port_ws = Some(port_ws);
+        } else if trimmed.starts_with("root_dir =")
+            && let Some(value) = trimmed.split('=').nth(1)
+        {
+            let dir = value.trim().trim_matches('"').trim();
+            parsed_config.root_dir = Some(PathBuf::from(dir));
         }
     }
 
