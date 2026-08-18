@@ -1,7 +1,7 @@
-use std::thread;
 use corn::start_chat_server;
-use corn::start_web_server;
 use corn::start_chat_web;
+use corn::start_web_server;
+use std::thread;
 
 fn main() {
     println!("Hello, world!");

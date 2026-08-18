@@ -13,14 +13,15 @@ pub fn start_web_html() {
     // let config = Conf::load();
     // let local_ip = get_local_ip();
     // let listener = TcpListener::bind(format!("{}:{}", local_ip, config.port_ws)).expect("Failed to bind address");
- 
+
     // Bind to all interfaces and let the OS choose a dynamic port
     let listener = TcpListener::bind("0.0.0.0:0").expect("Failed to bind address");
     let local_addr = listener.local_addr().expect("Failed to get local address");
     let local_ip = get_local_ip();
     println!(
         "[Html Server] http://{}:{}/webchat.html",
-        local_ip, local_addr.port(),
+        local_ip,
+        local_addr.port(),
     );
 
     for stream in listener.incoming() {
@@ -42,12 +43,10 @@ fn handle_connection(mut stream: TcpStream, base_dir: &str) {
 
     let request = String::from_utf8_lossy(&buffer[..]);
     let (status_line, content_type, contents) = match parse_request(&request, base_dir) {
-        Some((file_path, mime_type)) => {
-            match fs::read(file_path) {
-                Ok(contents) => ("HTTP/1.1 200 OK", mime_type, contents),
-                Err(_) => respond_404(),
-            }
-        }
+        Some((file_path, mime_type)) => match fs::read(file_path) {
+            Ok(contents) => ("HTTP/1.1 200 OK", mime_type, contents),
+            Err(_) => respond_404(),
+        },
         None => respond_404(),
     };
 

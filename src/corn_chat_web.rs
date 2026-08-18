@@ -1,3 +1,4 @@
+use std::fs;
 use std::{
     collections::HashMap,
     io::{self, Read, Write},
@@ -5,7 +6,6 @@ use std::{
     sync::{Arc, Mutex},
     thread,
 };
-use std::fs;
 
 use crate::Conf;
 
@@ -13,11 +13,13 @@ pub fn start_chat_web() {
     // Bind to all interfaces and let the OS choose a dynamic port
     let config = Conf::load();
     let local_ip = get_local_ip();
-    let listener = TcpListener::bind(format!("{}:{}", local_ip, config.port_ws)).expect("Failed to bind address");
+    let listener = TcpListener::bind(format!("{}:{}", local_ip, config.port_ws))
+        .expect("Failed to bind address");
     let local_addr = listener.local_addr().expect("Failed to get local address");
     println!(
         "[WebSocket Server] ws://{}:{}/ws",
-        local_ip, local_addr.port()
+        local_ip,
+        local_addr.port()
     );
 
     let clients: Arc<Mutex<HashMap<usize, TcpStream>>> = Arc::new(Mutex::new(HashMap::new()));
@@ -38,14 +40,19 @@ pub fn start_chat_web() {
 }
 
 fn handle_client(mut stream: TcpStream, clients: Arc<Mutex<HashMap<usize, TcpStream>>>, id: usize) {
-    let client_ip = stream.peer_addr().map_or("Unknown".to_string(), |addr| addr.ip().to_string());
+    let client_ip = stream
+        .peer_addr()
+        .map_or("Unknown".to_string(), |addr| addr.ip().to_string());
 
     if let Err(e) = perform_websocket_handshake(&mut stream) {
         eprintln!("WebSocket handshake failed: {}", e);
         return;
     }
 
-    clients.lock().unwrap().insert(id, stream.try_clone().unwrap());
+    clients
+        .lock()
+        .unwrap()
+        .insert(id, stream.try_clone().unwrap());
 
     loop {
         // Read the frame header (first 2 bytes)
@@ -114,7 +121,12 @@ fn add_ip_to_json(json_str: &str, ip: &str) -> String {
 
     for part in json_str.split(',') {
         if part.contains("\"username\"") {
-            username = part.split(':').nth(1).unwrap_or("").trim_matches('"').to_string();
+            username = part
+                .split(':')
+                .nth(1)
+                .unwrap_or("")
+                .trim_matches('"')
+                .to_string();
         } else if part.contains("\"content\"") {
             content = extract_substring_from_colon(part);
         } else if part.contains("\"timestamp\"") {
@@ -323,7 +335,11 @@ impl Sha1 {
     }
 }
 
-fn broadcast_message(message: &str, clients: &Arc<Mutex<HashMap<usize, TcpStream>>>, _sender_id: usize) {
+fn broadcast_message(
+    message: &str,
+    clients: &Arc<Mutex<HashMap<usize, TcpStream>>>,
+    _sender_id: usize,
+) {
     let clients = clients.lock().unwrap();
 
     for (id, mut client_stream) in clients.iter() {

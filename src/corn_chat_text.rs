@@ -1,11 +1,11 @@
-use std::net::{TcpListener, TcpStream, UdpSocket};
-use std::io::{Read, Write, self};
-use std::sync::{Arc, Mutex};
 use std::collections::HashMap;
-use std::thread;
-use std::fs::OpenOptions;
-use std::time::SystemTime;
 use std::fmt::Write as FmtWrite;
+use std::fs::OpenOptions;
+use std::io::{self, Read, Write};
+use std::net::{TcpListener, TcpStream, UdpSocket};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::SystemTime;
 
 type ClientMap = Arc<Mutex<HashMap<String, TcpStream>>>;
 type LogFile = Arc<Mutex<io::BufWriter<std::fs::File>>>;
@@ -16,7 +16,8 @@ pub fn log_str(log_file_path: &str, msg: &str) {
     let file = OpenOptions::new()
         .create(true)
         .append(true)
-        .open(&(log_file_path.to_owned() + "rust_web_server.log")).unwrap();
+        .open(&(log_file_path.to_owned() + "rust_web_server.log"))
+        .unwrap();
     let log_file = Arc::new(Mutex::new(io::BufWriter::new(file)));
     log_message(&log_file, msg);
 }
@@ -28,10 +29,10 @@ fn log_message(log_file: &LogFile, msg: &str) {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_secs();
-    
+
     let mut log_entry = String::new();
     write!(&mut log_entry, "[{}] {}", timestamp, msg).unwrap();
-    
+
     file.write_all(log_entry.as_bytes()).unwrap();
     file.flush().unwrap();
     print!("{}", msg);
@@ -66,14 +67,16 @@ fn handle_client(mut stream: TcpStream, clients: ClientMap, log_file: LogFile) {
                 let raw_msg = String::from_utf8_lossy(&buffer[..n]);
                 let server_msg = format!("[Message] {}: {}\n", client_addr, raw_msg.trim());
                 let broadcast_msg = format!("[{}] {}\n", client_addr, raw_msg.trim());
-                
+
                 // Log server-side activities‌
                 log_message(&log_file, &server_msg);
 
                 // ‌Broadcast to other clients‌
                 let mut clients = clients.lock().unwrap();
                 clients.retain(|addr, client| {
-                    if addr == &client_addr { return true; }
+                    if addr == &client_addr {
+                        return true;
+                    }
                     client.write_all(broadcast_msg.as_bytes()).is_ok()
                 });
             }
@@ -93,15 +96,12 @@ fn handle_client(mut stream: TcpStream, clients: ClientMap, log_file: LogFile) {
 
 fn start(path: &str) -> io::Result<()> {
     // ‌Initialize the log file‌
-    let file = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)?;
+    let file = OpenOptions::new().create(true).append(true).open(path)?;
     let log_file = Arc::new(Mutex::new(io::BufWriter::new(file)));
-    
+
     let listener = TcpListener::bind("0.0.0.0:0")?;
     let clients: ClientMap = Arc::new(Mutex::new(HashMap::new()));
-    
+
     let local_ip = get_local_ip();
     let port = listener.local_addr()?.port();
     let startup_msg = format!("[Chat Server] {}:{}\n", local_ip, port);
@@ -123,17 +123,16 @@ fn start(path: &str) -> io::Result<()> {
     Ok(())
 }
 
-// use mod.rs 
+// use mod.rs
 
-
-use std::path::Path;
 use std::fs;
+use std::path::Path;
 
 /// Start the socket chat server.
 ///
 /// # Examples
 ///
-/// 
+///
 /// ```
 /// use corn::start_chat_server;
 ///
@@ -142,7 +141,7 @@ use std::fs;
 ///     start_chat_server()
 /// }
 /// ```
-pub fn start_chat_server(){
+pub fn start_chat_server() {
     let path_text = "./runtime/chat/";
     let dir_path = Path::new(&path_text);
     if dir_path.exists() && dir_path.is_dir() {

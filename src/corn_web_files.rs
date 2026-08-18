@@ -1,5 +1,5 @@
 use std::{
-    fs::{self},   // , File, Metadata
+    fs::{self}, // , File, Metadata
     io::{Read, Write},
     net::{TcpListener, TcpStream, UdpSocket},
     path::{Path, PathBuf},
@@ -13,10 +13,9 @@ struct Config {
 
 impl Config {
     fn load() -> Self {
-        let config_str = fs::read_to_string("./assets/config.toml").unwrap_or_else(|_| String::from(
-            "[server]\nport = 0\nroot_dir = \"./\""
-        ));
-        
+        let config_str = fs::read_to_string("./assets/config.toml")
+            .unwrap_or_else(|_| String::from("[server]\nport = 0\nroot_dir = \"./\""));
+
         let port = config_str
             .lines()
             .find(|l| l.trim().starts_with("port ="))
@@ -44,14 +43,14 @@ const WEB_LOG_DIR: &str = "./runtime/web/";
 fn url_decode(encoded: &str) -> String {
     let mut result = Vec::new();
     let mut chars = encoded.chars();
-    
+
     while let Some(c) = chars.next() {
         match c {
             '%' => {
                 // 读取接下来的两个十六进制字符
                 let hex1 = chars.next();
                 let hex2 = chars.next();
-                
+
                 match (hex1, hex2) {
                     (Some(h1), Some(h2)) => {
                         let hex_str = format!("{}{}", h1, h2);
@@ -66,8 +65,12 @@ fn url_decode(encoded: &str) -> String {
                     _ => {
                         // 如果没有足够的字符，原样保留 %
                         result.push(b'%');
-                        if let Some(h1) = hex1 { result.push(h1 as u8); }
-                        if let Some(h2) = hex2 { result.push(h2 as u8); }
+                        if let Some(h1) = hex1 {
+                            result.push(h1 as u8);
+                        }
+                        if let Some(h2) = hex2 {
+                            result.push(h2 as u8);
+                        }
                     }
                 }
             }
@@ -75,7 +78,7 @@ fn url_decode(encoded: &str) -> String {
             c => result.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes()),
         }
     }
-    
+
     // 尝试将字节转换为字符串
     String::from_utf8_lossy(&result).to_string()
 }
@@ -83,10 +86,10 @@ fn url_decode(encoded: &str) -> String {
 /// 安全地规范化路径，防止路径穿越
 fn normalize_path(path_str: &str) -> String {
     use std::path::Component;
-    
+
     let path = std::path::Path::new(path_str);
     let mut normalized = std::path::PathBuf::new();
-    
+
     for component in path.components() {
         match component {
             Component::Normal(c) => normalized.push(c),
@@ -94,7 +97,7 @@ fn normalize_path(path_str: &str) -> String {
             _ => {} // 忽略其他组件
         }
     }
-    
+
     normalized.to_string_lossy().replace('\\', "/")
 }
 
@@ -102,7 +105,7 @@ fn normalize_path(path_str: &str) -> String {
 ///
 /// # Examples
 ///
-/// 
+///
 /// ```
 /// use corn::start_web_server;
 ///
@@ -119,7 +122,10 @@ pub fn start_web_server() {
     let listener = TcpListener::bind((local_ip.clone(), config.port)).unwrap();
     let port = listener.local_addr().unwrap().port();
 
-    let log_msg = format!("[Web Server] http://{}:{}\n[Web Dir]: {:?}\n", local_ip, port, config.root_dir);
+    let log_msg = format!(
+        "[Web Server] http://{}:{}\n[Web Dir]: {:?}\n",
+        local_ip, port, config.root_dir
+    );
     log_str(WEB_LOG_DIR, &log_msg);
 
     for stream in listener.incoming() {
@@ -162,12 +168,12 @@ fn handle_connection(mut stream: TcpStream, root_dir: PathBuf) {
             let requested_path = &p[8..];
             let normalized_path = normalize_path(&url_decode(requested_path)); // 同时进行 URL 解码和路径规范化
             serve_directory_listing(&mut stream, &root_dir, &normalized_path);
-        },
+        }
         p if p.starts_with("/download/") => {
             let requested_path = &p[10..];
             let normalized_path = normalize_path(&url_decode(requested_path)); // 同时进行 URL 解码和路径规范化
             serve_file(&mut stream, &root_dir, &normalized_path);
-        },
+        }
         _ => not_found(&mut stream),
     }
 }
@@ -185,18 +191,17 @@ fn serve_directory_listing(stream: &mut TcpStream, root_dir: &Path, relative_pat
     for entry in entries.filter_map(|e| e.ok()) {
         let name = entry.file_name().to_string_lossy().into_owned();
         let metadata = entry.metadata().unwrap();
-        
+
         if metadata.is_dir() {
             let full_relative_path = if relative_path.is_empty() {
                 name.clone()
             } else {
                 format!("{}/{}", relative_path.trim_end_matches('/'), name)
             };
-            
+
             dirs.push(format!(
                 "<li><a href='/browse/{}/' class='dir'>📁 {}/</a></li>",
-                full_relative_path,
-                name
+                full_relative_path, name
             ));
         } else {
             let full_relative_path = if relative_path.is_empty() {
@@ -204,7 +209,7 @@ fn serve_directory_listing(stream: &mut TcpStream, root_dir: &Path, relative_pat
             } else {
                 format!("{}/{}", relative_path.trim_end_matches('/'), name)
             };
-            
+
             files.push(format!(
                 "<li><a href='/download/{}' class='file'>📄 {}</a> ({} bytes)</li>",
                 full_relative_path,
@@ -251,7 +256,10 @@ fn serve_directory_listing(stream: &mut TcpStream, root_dir: &Path, relative_pat
 }
 
 fn generate_breadcrumbs(relative_path: &str) -> String {
-    let parts = relative_path.split('/').filter(|p| !p.is_empty()).collect::<Vec<_>>();
+    let parts = relative_path
+        .split('/')
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>();
     let mut crumbs = vec!["<a href='/'>root dir</a>".to_string()];
     let mut current_path = String::new();
 
@@ -271,12 +279,12 @@ fn generate_breadcrumbs(relative_path: &str) -> String {
 fn serve_file(stream: &mut TcpStream, root_dir: &Path, file_path: &str) {
     // 使用 join 来安全地构建路径
     let path = root_dir.join(file_path);
-    
+
     // 确保路径在允许的根目录内（防止路径穿越）
     if !path.starts_with(root_dir) {
         return not_found(stream);
     }
-    
+
     if !path.exists() {
         eprintln!("File does not exist: {:?}", path); // 添加调试日志
         return not_found(stream);

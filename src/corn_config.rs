@@ -1,7 +1,4 @@
-use std::{
-    fs,
-    path::{PathBuf},
-};
+use std::{fs, path::PathBuf};
 
 pub struct Conf {
     pub port: u16,
@@ -33,9 +30,8 @@ struct ParsedConfig {
 /// Load and parse the `config.toml` file.
 fn load_config(config_path: &str) -> ParsedConfig {
     // Read the configuration file or use a default string if it doesn't exist
-    let config_str = fs::read_to_string(config_path).unwrap_or_else(|_| {
-        String::from("[server]\nport = 0\nport = 1626\nroot_dir = \"./\"")
-    });
+    let config_str = fs::read_to_string(config_path)
+        .unwrap_or_else(|_| String::from("[server]\nport = 0\nport = 1626\nroot_dir = \"./\""));
 
     let mut parsed_config = ParsedConfig::default();
 
@@ -47,7 +43,8 @@ fn load_config(config_path: &str) -> ParsedConfig {
                     parsed_config.port = Some(port);
                 }
             }
-        } if trimmed.starts_with("port_ws =") {
+        }
+        if trimmed.starts_with("port_ws =") {
             if let Some(value) = trimmed.split('=').nth(1) {
                 if let Ok(port_ws) = value.trim().parse::<u16>() {
                     parsed_config.port_ws = Some(port_ws);
