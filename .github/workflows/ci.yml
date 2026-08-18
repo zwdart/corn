@@ -1,0 +1,160 @@
+# =====================================================================
+# git 发布操作说明
+# ---------------------------------------------------------------------
+# 1. 更新版本号：修改 Cargo.toml 的 version 字段（如 0.3.0）
+# 2. 提交并推送代码：
+#      git add Cargo.toml src
+#      git commit -m "chore: release v0.3.0"
+#      git push
+# 3. 打版本标签并推送（触发三平台 x64/arm64 自动构建 + 发布 Release）：
+#      git tag v0.3.0
+#      git push origin v0.3.0
+# 4. 查看产物：
+#      Actions 页签查看构建状态
+#      Releases 页签下载各平台二进制与 SHA256SUMS.txt
+# ---------------------------------------------------------------------
+# 注意：标签版本必须与 Cargo.toml 的 version 一致，否则发布会被拒绝。
+# 触发规则：
+#   - 推送 v* 标签      -> 构建 6 个平台/架构并发布 GitHub Release
+#   - pull request      -> 仅运行检查（不打包、不发布）
+#   - workflow_dispatch -> 手动触发全部检查
+# =====================================================================
+name: CI
+
+on:
+  push:
+    # branches: [main]   # 注释掉后：push 分支不再触发，仅 push 标签触发
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: "-D warnings"
+
+jobs:
+  check:
+    name: ${{ matrix.name }} / stable
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # x64 与 arm64 使用各自的原生 runner 编译，保证产物是纯本机架构
+          - name: linux-x64
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - name: macos-x64
+            os: macos-15-intel
+            target: x86_64-apple-darwin
+          - name: macos-arm64
+            os: macos-15
+            target: aarch64-apple-darwin
+          - name: windows-x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - name: windows-arm64
+            os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Get version from Cargo.toml
+        id: version
+        shell: bash
+        run: |
+          VERSION=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)"/\1/')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Lint with clippy
+        run: cargo clippy --all-targets --all-features
+
+      - name: Build
+        run: cargo build --all-targets --all-features
+
+      - name: Run tests
+        run: cargo test --all-targets --all-features
+
+      - name: Build release binary
+        run: cargo build --release
+
+      # 二进制统一重命名为 版本号+目标三元组，避免各平台产物合并时同名冲突
+      - name: Rename binary with target triple
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          cd target/release
+          if [ -f corn ]; then mv corn "corn-${{ steps.version.outputs.version }}-${{ matrix.target }}"; fi
+          if [ -f corn.exe ]; then mv corn.exe "corn-${{ steps.version.outputs.version }}-${{ matrix.target }}.exe"; fi
+          ls -la
+
+      # 只在 push（main / tag）时保留产物，PR 阶段不占用 Actions 存储
+      - name: Upload release binary
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: corn-${{ matrix.target }}
+          path: target/release/corn-*
+          if-no-files-found: error
+
+  release:
+    name: Publish release ${{ github.ref_name }}
+    # 仅当推送 v* 标签时发布，同时等待六个平台/架构构建全部通过
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get version from Cargo.toml
+        id: version
+        run: |
+          VERSION=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)"/\1/')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Verify tag matches Cargo.toml version
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$TAG_VERSION" != "${{ steps.version.outputs.version }}" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match Cargo.toml version ${{ steps.version.outputs.version }}"
+            exit 1
+          fi
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create checksums
+        run: |
+          cd dist
+          if command -v sha256sum > /dev/null 2>&1; then
+            sha256sum corn-* > SHA256SUMS.txt
+          else
+            shasum -a 256 corn-* > SHA256SUMS.txt
+          fi
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          name: corn-${{ steps.version.outputs.version }}
+          generate_release_notes: true
